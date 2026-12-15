@@ -1,0 +1,11 @@
+node_modules/
+.npm-cache/
+.validation/
+dist/
+test-results/
+*.local
+*.tsbuildinfo
+.vercel/
+.env
+.env.*
+!.env.example

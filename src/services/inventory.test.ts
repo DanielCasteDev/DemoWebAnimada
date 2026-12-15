@@ -1,0 +1,17 @@
+import { describe, it, expect } from 'vitest';
+import { seedData } from '../mocks/seed';
+import { applyMovement, used } from './inventory';
+import type { MovementInput } from '../types';
+import { nextMovement } from '../simulation/engine';
+const total=(d:ReturnType<typeof seedData>)=>d.inventory.reduce((n,i)=>n+i.quantity,0);
+function fixture(){const d=seedData(),it=d.inventory.find(i=>d.locations.find(l=>l.id===i.locationId)?.state==='disponible')!,to=d.locations.find(l=>l.state==='disponible'&&!used(d,l.id))!;const m:MovementInput={type:'Transferencia',productId:it.productId,batchId:it.batchId,from:it.locationId,to:to.id,quantity:50,operatorId:'OP-1',notes:''};return {d,it,to,m}}
+describe('Integridad de inventario',()=>{
+ it('genera 240 posiciones, 100 productos y 500 movimientos coherentes',()=>{const d=seedData();expect(d.locations.filter(l=>l.zone==='almacenamiento')).toHaveLength(240);expect(d.products).toHaveLength(100);expect(d.movements).toHaveLength(500);expect(d.movements.reduce((s,m)=>s+m.quantity,0)).toBe(total(d));const occupancy=d.inventory.filter(i=>d.locations.find(l=>l.id===i.locationId)?.zone==='almacenamiento').reduce((s,i)=>s+i.quantity,0)/240000;expect(occupancy).toBeGreaterThan(.7);expect(occupancy).toBeLessThan(.8)});
+ it('una transferencia conserva cantidades y no muta el estado previo',()=>{const {d,m,it}=fixture(),before=total(d),qty=it.quantity;const after=applyMovement(d,m);expect(total(after)).toBe(before);expect(used(after,m.from)).toBe(qty-50);expect(used(after,m.to)).toBe(50);expect(it.quantity).toBe(qty);expect(after.movements).toHaveLength(501)});
+ it('rechaza cantidades negativas, cero, no finitas y fraccionarias',()=>{const {d,m}=fixture();for(const q of [-1,0,NaN,Infinity,.2])expect(()=>applyMovement(d,{...m,quantity:q})).toThrow()});
+ it('no permite exceder capacidad ni existencia',()=>{const {d,m,it}=fixture();expect(()=>applyMovement(d,{...m,quantity:it.quantity+1})).toThrow(/insuficiente/);const small={...d,locations:d.locations.map(l=>l.id===m.to?{...l,capacity:10}:l)};expect(()=>applyMovement(small,m)).toThrow(/capacidad/)});
+ it('valida bloqueos, reservas, mismo origen, unidad y lote',()=>{const {d,m}=fixture();expect(()=>applyMovement(d,{...m,to:d.locations.find(l=>l.state==='bloqueada')!.id})).toThrow();expect(()=>applyMovement(d,{...m,to:d.locations.find(l=>l.state==='reservada')!.id})).toThrow();expect(()=>applyMovement(d,{...m,to:m.from})).toThrow();expect(()=>applyMovement(d,{...m,batchId:'no-existe'})).toThrow(/lote/);const wrong={...d,locations:d.locations.map(l=>l.id===m.to?{...l,unit:'kg'}:l)};expect(()=>applyMovement(wrong,m)).toThrow(/unidad/)});
+ it('respeta existencias comprometidas',()=>{const {d,m}=fixture();const locked={...d,inventory:d.inventory.map(i=>i.locationId===m.from?{...i,committed:i.quantity}:i)};expect(()=>applyMovement(locked,m)).toThrow(/insuficiente/)});
+ it('entradas y salidas ajustan el total una sola vez',()=>{const {d,m}=fixture();const incoming=applyMovement(d,{...m,type:'Entrada'});expect(total(incoming)).toBe(total(d)+50);const outgoing=applyMovement(d,{...m,type:'Salida'});expect(total(outgoing)).toBe(total(d)-50)});
+ it('sostiene 1000 operaciones automáticas sin negativos ni sobrecapacidad',()=>{let d=seedData();for(let i=0;i<1000;i++){const m=nextMovement(d);if(m)d=applyMovement(d,m,true);}expect(d.inventory.every(i=>i.quantity>=i.committed&&i.committed>=0)).toBe(true);expect(d.locations.every(l=>used(d,l.id)<=l.capacity)).toBe(true)});
+});
