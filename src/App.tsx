@@ -1,26 +1,116 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, useNavigate, useLocation } from 'react-router-dom';
-import { AnimatePresence } from 'framer-motion';
+﻿import { lazy, Suspense, useEffect, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { Box, Boxes, LayoutDashboard, ArrowRightLeft, Settings2, Maximize, Minimize, Bell, ChevronDown, RotateCcw, Layers3, Eye, EyeOff, Tags, Video, Move, MousePointer2, ChevronRight, Warehouse, Package, ArrowDownLeft, ArrowUpRight, MapPin, Activity, CircleHelp } from 'lucide-react';
+import { Maximize, Minimize, Bell, ChevronDown, Warehouse, Activity, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { format } from 'date-fns';
 import { useWarehouse } from './store/useWarehouse';
-import { num, modeLabels } from './constants/warehouse';
-import { used } from './services/inventory';
+import { num } from './constants/warehouse';
 import { useSimulation } from './simulation/engine';
-import SearchBox from './components/layout/SearchBox';
-import LocationPanel from './components/inventory/LocationPanel';
 import OperationsPanel from './components/dashboard/OperationsPanel';
-import DataPanel from './pages/DataPanel';
-import type { ViewMode } from './types';
-const WarehouseScene=lazy(()=>import('./components/warehouse/WarehouseScene'));
-function MainApp(){const s=useWarehouse();const nav=useNavigate(),location=useLocation();const [time,setTime]=useState(new Date()),[fullscreen,setFullscreen]=useState(false),[help,setHelp]=useState(false),[notifications,setNotifications]=useState(false);useSimulation();
- useEffect(()=>{const t=setInterval(()=>setTime(new Date()),1000);const sync=()=>setFullscreen(!!document.fullscreenElement);document.addEventListener('fullscreenchange',sync);const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&useWarehouse.getState().hidden)useWarehouse.getState().toggleUI()};window.addEventListener('keydown',esc);return()=>{clearInterval(t);document.removeEventListener('fullscreenchange',sync);window.removeEventListener('keydown',esc)}},[]);
- useEffect(()=>{const panel=location.pathname==='/inventario'?'inventario':location.pathname==='/movimientos'?'movimientos':location.pathname==='/configuracion'?'configuracion':null;if(panel!==useWarehouse.getState().panel)useWarehouse.getState().setPanel(panel)},[location.pathname]);
- const full=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast.error('El navegador no permitió la pantalla completa.')}};
- const d=s.data,racks=d.locations.filter(l=>l.zone==='almacenamiento'),rackUnits=racks.reduce((n,l)=>n+used(d,l.id),0),units=d.inventory.reduce((n,i)=>n+i.quantity,0),occupied=racks.filter(l=>used(d,l.id)>0).length,free=racks.filter(l=>l.state==='disponible'&&!used(d,l.id)).length,today=format(time,'yyyy-MM-dd'),dayMoves=d.movements.filter(m=>format(new Date(m.date),'yyyy-MM-dd')===today),entries=dayMoves.filter(m=>['Entrada','Producción'].includes(m.type)).reduce((n,m)=>n+m.quantity,0),exits=dayMoves.filter(m=>['Salida','Despacho'].includes(m.type)).reduce((n,m)=>n+m.quantity,0);
- const kpis=[{label:'Ocupación general',value:`${(rackUnits/240000*100).toFixed(1)}%`,sub:`${occupied} de 240 ubicaciones con stock`,icon:Warehouse,color:'cyan'},{label:'Productos / unidades',value:num(new Set(d.inventory.map(i=>i.productId)).size),sub:`${num(units)} unidades en inventario`,icon:Package,color:'purple'},{label:'Ubicaciones disponibles',value:num(free),sub:`${racks.filter(l=>l.state!=='disponible').length} bloqueadas o reservadas`,icon:MapPin,color:'teal'},{label:'Entradas del día',value:num(entries),sub:`${dayMoves.filter(m=>['Entrada','Producción'].includes(m.type)).length} recepciones registradas`,icon:ArrowDownLeft,color:'green'},{label:'Salidas del día',value:num(exits),sub:`${dayMoves.filter(m=>['Salida','Despacho'].includes(m.type)).length} despachos registrados`,icon:ArrowUpRight,color:'amber'}];
- const navigate=(panel:'inventario'|'movimientos'|'configuracion'|null)=>{s.setPanel(panel);nav(panel?`/${panel}`:'/')};
- return <div className={`app ${s.hidden?'ui-hidden':''}`}><Toaster position="bottom-right" theme="dark" richColors closeButton/><aside className="sidebar"><button className="brand-mark" aria-label="Vista general" onClick={()=>navigate(null)}><Box size={26} strokeWidth={1.6}/></button><div className="nav-group"><button title="Gemelo digital" aria-label="Gemelo digital" className={!s.panel?'active':''} onClick={()=>navigate(null)}><LayoutDashboard size={21}/></button><button title="Inventario" aria-label="Inventario" className={s.panel==='inventario'?'active':''} onClick={()=>navigate('inventario')}><Boxes size={21}/></button><button title="Movimientos" aria-label="Movimientos" className={s.panel==='movimientos'?'active':''} onClick={()=>navigate('movimientos')}><ArrowRightLeft size={21}/></button></div><div className="nav-bottom"><button title="Ayuda" aria-label="Ayuda" onClick={()=>setHelp(v=>!v)}><CircleHelp size={20}/></button><button title="Configuración" aria-label="Configuración" onClick={()=>navigate('configuracion')}><Settings2 size={20}/></button><span className="avatar small">OB</span></div></aside><div className="app-body"><header className="topbar"><div className="wordmark">It<span>One</span><small>WAREHOUSE DIGITAL TWIN</small></div><span className="header-divider"/><button className="warehouse-switch" onClick={()=>{s.setCamera('isometrica');toast.info('Almacén 01 · Almacén General', {description:'Única nave disponible en la Fase 1.'})}}><Warehouse size={16}/><span>Almacén 01 <small>Almacén General</small></span><ChevronDown size={13}/></button><div className="header-spacer"/><span className="live-indicator"><i className={s.running?'live-dot':'paused-dot'}/>{s.running?'En vivo':'En pausa'}</span><div className="clock"><b>{format(time,'HH:mm:ss')}</b><span>{format(time,'dd.MM.yyyy')}</span></div><button className="icon-btn notifications" aria-label="Notificaciones" onClick={()=>setNotifications(v=>!v)}><Bell size={18}/><i/></button><button className="icon-btn" aria-label="Pantalla completa" onClick={full}>{fullscreen?<Minimize size={18}/>:<Maximize size={18}/>}</button><span className="avatar">OB</span><div className="admin-label">Observador<small>Solo lectura</small></div></header><section className="titlebar"><div><div className="breadcrumbs">OPERACIONES <ChevronRight size={11}/> GEMELO DIGITAL</div><h1>El control de tu almacén.<span>En otra dimensión.</span></h1></div><SearchBox/><span className="read-only-badge"><Eye size={16}/>Solo lectura</span></section><section className="kpi-strip">{kpis.map(({label,value,sub,icon:Icon,color})=><div className="kpi" key={label}><div className={`kpi-icon ${color}`}><Icon size={19}/></div><div><span>{label}</span><strong>{value}</strong><small>{sub}</small></div>{label==='Ocupación general'&&<div className="mini-meter"><i style={{height:`${rackUnits/240000*100}%`}}/></div>}</div>)}</section><main className="scene-container"><div className="scene-heading"><div><span className="eyebrow"><i className="live-dot"/>GEMELO DIGITAL · ALM-01</span><h2>Almacén General <span>80 × 60 m</span></h2></div><div className="scene-heading-actions"><span className="demo-badge">ENTORNO DEMO</span><button className="icon-btn" aria-label="Ocultar interfaz" title="Ocultar interfaz" onClick={s.toggleUI}><EyeOff size={17}/></button></div></div><div className="viewport"><Suspense fallback={<div className="loading-scene"><span className="spinner"/>Iniciando visualización 3D…</div>}><WarehouseScene/></Suspense></div><div className="scene-tools"><div className="mode-select"><Layers3 size={16}/><select aria-label="Modo de visualización" value={s.mode} onChange={e=>s.setMode(e.target.value as ViewMode)}>{Object.entries(modeLabels).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></div><div className="camera-buttons">{[{id:'isometrica',label:'Isométrica',icon:Box},{id:'aerea',label:'Aérea',icon:Layers3},{id:'frontal',label:'Frontal',icon:Video}].map(({id,label,icon:Icon})=><button title={label} className={s.camera.view===id?'active':''} key={id} onClick={()=>s.setCamera(id)}><Icon size={15}/>{label}</button>)}<button title="Restablecer cámara" aria-label="Restablecer cámara" onClick={()=>s.setCamera('isometrica')}><RotateCcw size={15}/></button><button title="Etiquetas" aria-label="Activar o desactivar etiquetas" className={s.labels?'active':''} onClick={s.toggleLabels}><Tags size={15}/></button></div></div><div className="scene-legend"><span className="eyebrow">{s.mode==='normal'?'ZONAS OPERATIVAS':modeLabels[s.mode].toUpperCase()}</span><div>{(s.mode==='normal'||s.mode==='flujo'?[['#38bdf8','Recepción'],['#f97316','Picking'],['#a78bfa','Despacho'],['#2dd4bf','Producción']]:s.mode==='antiguedad'?[['#22c55e','< 30 días'],['#facc15','30–60 días'],['#f97316','61–90 días'],['#ef4444','> 90 días']]:s.mode==='disponibilidad'?[['#435368','Vacía'],['#22c55e','Disponible'],['#ef4444','Completa'],['#38bdf8','Reservada'],['#a855f7','Bloqueada']]:[['#435368','Vacía'],['#22c55e','1–50%'],['#facc15','51–75%'],['#f97316','76–90%'],['#ef4444','91–100%'],['#a855f7','Bloqueada']]).map(([c,label])=><span key={label}><i style={{background:c}}/>{label}</span>)}</div></div><div className="simulation-controls viewer-source"><span className="live-dot"/><span>Fuente de datos <b>Demo automática</b></span><span className="viewer-source-divider"/><Eye size={14}/><span>Solo consulta</span></div><div className="scene-hints"><span><MousePointer2 size={12}/>Arrastra para rotar</span><span><Move size={12}/>Clic derecho para desplazar</span><span>Scroll para zoom</span></div><AnimatePresence>{s.selected?<LocationPanel/>:<OperationsPanel/>}</AnimatePresence></main><section className="activity-strip"><div className="activity-label"><Activity size={17}/><b>Actividad reciente</b><span><i className="live-dot"/>Tiempo real</span><button onClick={()=>navigate('movimientos')}>Ver historial <ChevronRight size={12}/></button></div><div className="activity-items">{d.movements.slice(0,4).map(m=><button key={m.id} className="activity-card" onClick={()=>s.focus(d.locations.some(l=>l.id===m.to)?m.to:m.from)}><div><span className={['Salida','Despacho'].includes(m.type)?'activity-dot orange':'activity-dot'}/><b>{m.type}</b><time>{format(new Date(m.date),'HH:mm:ss')}</time></div><p><strong>{m.productId}</strong><span>{num(m.quantity)} ud</span></p><small>{m.from} <span>→</span> {m.to}</small></button>)}</div></section><footer className="statusbar"><span><i className="live-dot"/>SISTEMA OPERATIVO<span className="footer-separator">|</span> {d.locations.length} ubicaciones · {d.forklifts.length} montacargas · {d.operators.length} operadores</span><span>Guardado local · Calidad {s.quality} <span className="footer-separator">|</span> ItOne © 2026</span></footer></div>{s.hidden&&<button className="restore-ui secondary" onClick={s.toggleUI}><Eye size={16}/>Mostrar interfaz <kbd>Esc</kbd></button>}{help&&<div className="help-popover"><button className="icon-btn" aria-label="Cerrar ayuda" onClick={()=>setHelp(false)}>×</button><h3>Explora el almacén</h3><p>Arrastra para rotar y usa la rueda para acercarte. Clic derecho para desplazar. Selecciona una caja o ubicación para consultar sus existencias.</p><p>Busca por código, descripción, código de barras, lote o ubicación. Cambia el mapa de calor y consulta el historial. Las operaciones se realizan en la app de gestión; aquí se visualizan sus resultados.</p><small>Este visor es de solo lectura. Actualmente muestra datos simulados.</small></div>}{notifications&&<div className="notification-popover"><b>Centro de notificaciones</b><p><i className="live-dot"/>Inventario sincronizado con la escena 3D.</p><p>{d.movements.length} movimientos en el historial local.</p><button className="text-button" onClick={()=>{navigate('movimientos');setNotifications(false)}}>Consultar movimientos →</button></div>}{s.panel&&<DataPanel key={s.panel}/ >}</div>
+
+const WarehouseScene = lazy(() => import('./components/warehouse/WarehouseScene'));
+
+export default function App() {
+  const data = useWarehouse(s => s.data);
+  const running = useWarehouse(s => s.running);
+  const focus = useWarehouse(s => s.focus);
+  const setCamera = useWarehouse(s => s.setCamera);
+  const [time, setTime] = useState(new Date());
+  const [fullscreen, setFullscreen] = useState(false);
+  const [pulseOpen, setPulseOpen] = useState(true);
+  useSimulation();
+
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('fullscreenchange', sync);
+    };
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      toast.error('El navegador no permitió la pantalla completa.');
+    }
+  };
+
+  const showNotifications = () => {
+    const latest = data.movements[0];
+    toast.info('Actualización del almacén', {
+      description: latest
+        ? `${latest.type} · ${latest.productId} · ${num(latest.quantity)} ud. Fuente: datos simulados.`
+        : 'Sin movimientos recientes. Fuente: datos simulados.',
+    });
+  };
+
+  return (
+    <div className={`app simplified-view ${pulseOpen ? 'pulse-open' : ''}`}>
+      <Toaster position="bottom-right" theme="dark" richColors closeButton />
+      <div className="app-body">
+        <header className="topbar">
+          <div className="wordmark">It<span>One</span><small>WAREHOUSE DIGITAL TWIN</small></div>
+          <span className="header-divider" />
+          <button className="warehouse-switch" title="Volver a la vista general" onClick={() => setCamera('isometrica')}>
+            <Warehouse size={16} />
+            <span>Almacén 01 <small>Almacén General</small></span>
+            <ChevronDown size={13} />
+          </button>
+          <div className="header-spacer" />
+          <span className="live-indicator" title="Fuente actual: datos simulados">
+            <i className={running ? 'live-dot' : 'paused-dot'} />{running ? 'En vivo' : 'En pausa'}
+          </span>
+          <div className="clock"><b>{format(time, 'HH:mm:ss')}</b><span>{format(time, 'dd.MM.yyyy')}</span></div>
+          <button
+            className={`pulse-toggle ${pulseOpen ? 'active' : ''}`}
+            aria-label={pulseOpen ? 'Ocultar pulso operativo' : 'Mostrar pulso operativo'}
+            aria-expanded={pulseOpen}
+            aria-controls="operational-pulse"
+            onClick={() => setPulseOpen(v => !v)}
+          >
+            {pulseOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}<span>Pulso</span>
+          </button>
+          <button className="icon-btn notifications" aria-label="Notificaciones" onClick={showNotifications}><Bell size={18} /><i /></button>
+          <button className="icon-btn" aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'} onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          </button>
+          <span className="avatar">OB</span>
+          <div className="admin-label">Observador<small>Solo lectura</small></div>
+        </header>
+
+        <main className="scene-container" aria-label="Vista tridimensional del almacén">
+          <div className="viewport">
+            <Suspense fallback={<div className="loading-scene"><span className="spinner" />Iniciando visualización 3D…</div>}>
+              <WarehouseScene />
+            </Suspense>
+          </div>
+          {pulseOpen && <OperationsPanel onHide={() => setPulseOpen(false)} />}
+        </main>
+
+        <section className="activity-strip" aria-label="Actividad reciente">
+          <div className="activity-label">
+            <Activity size={17} /><b>Actividad reciente</b>
+            <span><i className="live-dot" />Tiempo real</span>
+          </div>
+          <div className="activity-items">
+            {data.movements.slice(0, 4).map(m => (
+              <button
+                key={m.id}
+                className="activity-card"
+                title="Localizar movimiento en el almacén"
+                onClick={() => focus(data.locations.some(l => l.id === m.to) ? m.to : m.from)}
+              >
+                <div><span className={['Salida', 'Despacho'].includes(m.type) ? 'activity-dot orange' : 'activity-dot'} /><b>{m.type}</b><time>{format(new Date(m.date), 'HH:mm:ss')}</time></div>
+                <p><strong>{m.productId}</strong><span>{num(m.quantity)} ud</span></p>
+                <small>{m.from} <span>→</span> {m.to}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
 }
-export default function App(){return <BrowserRouter><MainApp/></BrowserRouter>}
